@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cache Eviction Bench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">Cache Eviction Bench</a>
+      <div class="topbar-controls">
+        <span id="formatMeta" class="engine-meta">Format: csv</span>
+        <button id="motionToggle" type="button" class="motion-toggle" aria-pressed="false">Motion: On</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="masthead">
+      <div class="masthead-left">
+        <h1>Benchmark LRU, LFU, ARC, and S3-FIFO on your real traces</h1>
+        <p class="masthead-copy">
+          Drop your own CSV key traces, Redis MONITOR dumps, or Nginx access logs up to 10 MB. Compare four C++20 eviction algorithms side-by-side, plot Miss Ratio Curves across capacity tiers, and export a cache sizing brief.
+        </p>
+      </div>
+      <div class="masthead-right">
+        <div class="verdict-header">
+          <span class="verdict-label">Workload diagnosis</span>
+          <strong id="verdictValue" class="verdict-value verdict-warn">SCAN POLLUTION DETECTED</strong>
+        </div>
+        <div class="score-bar-track" aria-hidden="true">
+          <div id="scoreBarFill" class="score-bar-fill" style="width: 72%; background-color: #2346FF;"></div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <span class="metric-label">Top policy</span>
+            <strong id="metricWinner" class="metric-number">--</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Gain vs LRU</span>
+            <strong id="metricGain" class="metric-number">+0.0 pp</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">One-hit keys</span>
+            <strong id="metricOneHit" class="metric-number">0%</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Knee capacity</span>
+            <strong id="metricKnee" class="metric-number">24 slots</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="studio-grid">
+      <aside class="control-rail">
+        <div class="rail-block">
+          <h2>Upload your access trace</h2>
+          <div id="dropzone" class="dropzone" role="button" tabindex="0">
+            <input id="fileInput" type="file" accept=".csv,.tsv,.log,.txt" class="sr-only" />
+            <span id="dropzoneTitle" class="dropzone-title">Drop .csv, .tsv, .log, or .txt</span>
+            <span id="dropzoneSub" class="dropzone-sub">Click to browse (up to 10 MB). Supports CSV key/size, Redis MONITOR, Nginx access, or plain keys.</span>
+          </div>
+          <p id="uploadError" class="upload-error" hidden></p>
+        </div>
+
+        <div class="rail-block">
+          <h2>Cache capacity</h2>
+          <div class="filter-stack">
+            <label class="field">
+              <span>Cache slots (4 to 100,000)</span>
+              <input id="capacityInput" type="number" min="4" max="100000" value="24" />
+            </label>
+            <input id="capacitySlider" type="range" min="4" max="256" value="24" aria-label="Cache capacity slider" />
+          </div>
+        </div>
+
+        <div class="rail-block">
+          <h2>Quick sample workloads</h2>
+          <div id="presetList" class="scenario-list" role="listbox" aria-label="Sample cache workloads"></div>
+        </div>
+
+        <div class="rail-actions">
+          <button id="runBtn" type="button" class="btn-primary">Run C++20 benchmark</button>
+        </div>
+      </aside>
+
+      <div class="stage">
+        <nav class="tab-bar" role="tablist" aria-label="Benchmark views">
+          <button type="button" class="tab-btn active" data-tab="showdown">Policy showdown</button>
+          <button type="button" class="tab-btn" data-tab="mrc">Miss ratio curve</button>
+          <button type="button" class="tab-btn" data-tab="input">Trace &amp; paste</button>
+          <button type="button" class="tab-btn" data-tab="export">Sizing export</button>
+        </nav>
+
+        <section id="tab-showdown" class="tab-panel">
+          <div class="panel-section">
+            <div class="section-head">
+              <h2>Eviction policy comparison</h2>
+              <span id="showdownMeta" class="section-meta">0 requests</span>
+            </div>
+            <div id="policyStream" class="stream"></div>
+          </div>
+        </section>
+
+        <section id="tab-mrc" class="tab-panel" hidden>
+          <div class="panel-section">
+            <div class="section-head">
+              <h2>Hit ratio across capacity tiers (0.25x to 4x)</h2>
+              <span id="mrcMeta" class="section-meta">5 capacity points</span>
+            </div>
+            <div id="mrcStream" class="stream"></div>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-head">
+              <h2>Hottest keys in trace</h2>
+              <span id="hotKeysMeta" class="section-meta">Top 8 keys</span>
+            </div>
+            <div id="hotKeysStream" class="stream"></div>
+          </div>
+        </section>
+
+        <section id="tab-input" class="tab-panel" hidden>
+          <div class="panel-section">
+            <div class="section-head">
+              <h2>Paste custom key trace</h2>
+              <span id="inputMeta" class="section-meta">0 events</span>
+            </div>
+            <label class="field">
+              <span>Accepts key,size_bytes CSV, Redis MONITOR lines, Nginx access logs, or one key per line</span>
+              <textarea id="rawTextarea" rows="13"></textarea>
+            </label>
+          </div>
+        </section>
+
+        <section id="tab-export" class="tab-panel" hidden>
+          <div class="panel-section">
+            <div class="section-head">
+              <h2>Export cache sizing report</h2>
+              <div class="segmented" role="tablist" aria-label="Export format">
+                <button type="button" class="seg-btn active" data-export="md">Markdown Brief</button>
+                <button type="button" class="seg-btn" data-export="json">JSON Telemetry</button>
+              </div>
+            </div>
+            <div class="code-stage">
+              <div class="code-toolbar">
+                <span id="exportFilename">cache-sizing-brief.md</span>
+                <div class="toolbar-actions">
+                  <button id="copyBtn" type="button" class="copy-btn">Copy output</button>
+                  <button id="downloadBtn" type="button" class="copy-btn download-btn">Download file</button>
+                </div>
+              </div>
+              <pre><code id="exportCode"></code></pre>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

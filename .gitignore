@@ -1,0 +1,8 @@
+cache-eviction-bench
+bench_test
+*.o
+*.exe
+.env
+.env.local
+.DS_Store
+Thumbs.db
