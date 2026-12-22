@@ -5,7 +5,7 @@ COPY src ./src
 COPY tests ./tests
 COPY Makefile ./
 
-RUN g++ -std=c++20 -O2 -Wall -Wextra -pthread -o /out/cache-eviction-bench src/main.cpp
+RUN mkdir -p /out && g++ -std=c++20 -O2 -Wall -Wextra -pthread -static-libstdc++ -static-libgcc -o /out/cache-eviction-bench src/main.cpp
 
 FROM debian:bookworm-slim AS runner
 WORKDIR /app
